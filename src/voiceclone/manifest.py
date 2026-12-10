@@ -44,8 +44,14 @@ def read_manifest(path: str | Path) -> list[dict]:
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
-def validate_manifest(path: str | Path, check_files: bool = True) -> list[str]:
-    """Return human-readable problems; an empty list means the manifest looks fine."""
+def validate_manifest(
+    path: str | Path, check_files: bool = True, base_dir: str | Path | None = None
+) -> list[str]:
+    """Return human-readable problems; an empty list means the manifest looks fine.
+
+    Relative file paths are checked against ``base_dir`` (default: current directory).
+    """
+    base = Path(base_dir) if base_dir is not None else Path()
     problems: list[str] = []
     for n, row in enumerate(read_manifest(path), start=1):
         for key in REQUIRED_KEYS:
@@ -54,7 +60,7 @@ def validate_manifest(path: str | Path, check_files: bool = True) -> list[str]:
         if check_files:
             for key in ("audio", "ref_audio"):
                 value = row.get(key)
-                if value and not Path(value).exists():
+                if value and not (base / value).exists():
                     problems.append(f"line {n}: file not found: {value}")
     return problems
 

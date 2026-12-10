@@ -90,3 +90,13 @@ def test_dataset_advice_ok_in_recommended_range():
     msg = dataset_advice(45 * 60)
     assert "overfit" not in msg.lower()
     assert "45" in msg
+
+
+def test_validate_resolves_relative_paths_against_base_dir(tmp_path):
+    (tmp_path / "dataset").mkdir()
+    (tmp_path / "dataset" / "a.wav").write_bytes(b"x")
+    (tmp_path / "dataset" / "ref.wav").write_bytes(b"x")
+    out = tmp_path / "train_raw.jsonl"
+    write_raw_manifest([Utterance("dataset/a.wav", "hola")], ref_audio="dataset/ref.wav", path=out)
+    assert validate_manifest(out, base_dir=tmp_path) == []
+    assert validate_manifest(out, base_dir=tmp_path / "elsewhere") != []
