@@ -100,3 +100,44 @@ def test_validate_resolves_relative_paths_against_base_dir(tmp_path):
     write_raw_manifest([Utterance("dataset/a.wav", "hola")], ref_audio="dataset/ref.wav", path=out)
     assert validate_manifest(out, base_dir=tmp_path) == []
     assert validate_manifest(out, base_dir=tmp_path / "elsewhere") != []
+
+
+def test_write_rows_and_total_duration(tmp_path):
+    from voiceclone.manifest import total_duration, write_rows
+
+    out = tmp_path / "m.jsonl"
+    rows = [
+        {"audio": "a.wav", "text": "hola", "ref_audio": "r.wav", "duration": 3.0},
+        {"audio": "b.wav", "text": "adios", "ref_audio": "r.wav", "duration": 4.5},
+    ]
+    write_rows(rows, out)
+    assert read_manifest(out) == rows
+    assert total_duration(read_manifest(out)) == 7.5
+
+
+def test_total_duration_requires_duration_field():
+    from voiceclone.manifest import total_duration
+
+    with pytest.raises(ValueError):
+        total_duration([{"audio": "a.wav", "text": "x", "ref_audio": "r.wav"}])
+
+
+def test_combine_manifests_concatenates_and_forces_one_ref(tmp_path):
+    from voiceclone.manifest import combine_manifests, write_rows
+
+    a, b, out = tmp_path / "a.jsonl", tmp_path / "b.jsonl", tmp_path / "h.jsonl"
+    write_rows([{"audio": "a.wav", "text": "x", "ref_audio": "r1.wav"}], a)
+    write_rows([{"audio": "b.wav", "text": "y", "ref_audio": "r2.wav"}], b)
+    rows = combine_manifests([a, b], out, ref_audio="r1.wav")
+    assert [r["audio"] for r in rows] == ["a.wav", "b.wav"]
+    assert {r["ref_audio"] for r in read_manifest(out)} == {"r1.wav"}
+
+
+def test_combine_manifests_keeps_first_ref_by_default(tmp_path):
+    from voiceclone.manifest import combine_manifests, write_rows
+
+    a, b, out = tmp_path / "a.jsonl", tmp_path / "b.jsonl", tmp_path / "h.jsonl"
+    write_rows([{"audio": "a.wav", "text": "x", "ref_audio": "r1.wav"}], a)
+    write_rows([{"audio": "b.wav", "text": "y", "ref_audio": "r2.wav"}], b)
+    combine_manifests([a, b], out)
+    assert {r["ref_audio"] for r in read_manifest(out)} == {"r1.wav"}
