@@ -40,8 +40,11 @@ speaker: voice notes only, video audio only, and a hybrid of both.
 - [x] T2 LoRA trainer module + CLI with PR #399 loss fixes (mask/label alignment helpers unit-tested), LoRA save/load. Route: delegated writer.
 - [x] T3 LoRA synthesis CLI (Auto language, non-streaming, x-vector prompt, token cap) + post-processing command builder, tests. Route: delegated writer.
 - [x] T4 Notebook 03 + README section. Route: delegated writer.
-- [ ] T5 Run experiment B-video (video-only) from the repo code; record losses, samples, similarity.
-- [ ] T6 Run experiment B-hybrid (notes + video); record and compare with B-notes and B-video.
+- [x] T5 Run experiment B-video (video-only) from the repo code; record losses, samples, similarity. Route: inline (runs only).
+- [ ] T6 Run experiment B-hybrid (notes + video); record and compare with B-notes and B-video. Scheduled by the user for 2026-12-12 00:00 (detached waiter, `caffeinate -i`).
+- [ ] T7 Hugging Face publishing: `voiceclone.hub` (model card renderer from a metadata JSON + private upload of adapter/args/card), `lora push` CLI, notebook cells for upload, tests. Route: delegated writer (2+ non-trivial files).
+- [ ] T8 Publish the repository on GitHub, account RafaelJaime, **private** for now (user: "Sí, en privado"); no data or models (gitignore + history scan clean).
+- [ ] T9 Upload the three adapters (notes, video, hybrid) to private HF repos with full cards; pick which experiment to improve from the comparison.
 
 ## Acceptance criteria
 - `pytest` green; notebook runs top to bottom on MPS given `data/` inputs.
@@ -61,5 +64,10 @@ speaker: voice notes only, video audio only, and a hybrid of both.
 - T4 6f5b866: `notebooks/03_local_lora_mps.ipynb` (16 cells, no outputs, nbformat valid) + README section.
 - Note: manifest rows carry an extra `duration` key (used by `stats`); `language` defaults to `Spanish` in rows as in the prototype (inference still uses `Auto`).
 
+- T5 (2026-12-11): `outputs/spk_b/spk_b-video2`, 417 clips / 77.7 min, 4 epochs, avg loss per epoch 3.084 / 2.749 / 2.363 / 1.970, 8306 s (swap thrash slowed epoch 1; ~10 min/epoch normally). First attempt `spk_b-video` killed by the Claude Code background-shell reaper at epoch 3 (kept, ep0-2); relaunched with `nohup ... & disown`.
+  - Whisper check (Flowmode ad text): ep3 sample 3 complete text, sample 2 complete with small errors, sample 1 truncated; ep2 samples add hallucinated tails. Brand heard as "Flumaut/Flumod" (notes model: "Flumode").
+  - Speaker similarity (Qwen x-vector cosine vs centroids; real held-out clips: notes 0.989/0.943, video 0.953/0.990 [notes-centroid/video-centroid]): video ep3 samples 0.969-0.971 / 0.972-0.977; notes-prototype ep3 samples 0.985-0.991 / 0.941-0.956; zero-shot 0.982-0.984 / 0.948-0.955.
+- Hybrid data: `hybrid_raw.jsonl` 514 clips / 91.8 min, `hybrid_codes.jsonl` encoded (514 rows).
+
 ## Next step
-- T5: smoke `--max-steps 1` when whisper finishes, then video-only run.
+- T7 HF publishing tooling, T8 GitHub private repo; T6 runs at 00:00, then T9.
