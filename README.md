@@ -70,6 +70,18 @@ python -m voiceclone.lora synth --adapter outputs/spk_b/spk_b-video/lora_ep3.saf
     --text-file data/spk_b/target_text.txt --out-dir outputs/spk_b/samples --tag spk_b-video --n 3 --post
 ```
 
+## Publishing to Hugging Face
+
+Adapters can be published as **private** model repos with a full model card (`voiceclone.hub`). Log in with `huggingface-cli login` (never commit tokens) and install `pip install -e '.[lora]'`. Copy `examples/model_meta.example.json`, fill it in, then:
+
+```bash
+python -m voiceclone.lora push --repo-id your-user/spk-b-hybrid \
+    --adapter outputs/spk_b/spk_b-hybrid/lora_ep3.safetensors --meta meta.json \
+    --extra outputs/spk_b/spk_b-hybrid/args.json
+```
+
+The repo is private unless you pass `--public`. Only the adapter, extra files you name, and the generated `README.md` are uploaded; paths under a `data` directory are refused. The card identifies the speaker by code only.
+
 ## Results and lessons
 
 - **Speaker filtering is essential.** Same-speaker embedding similarity was ~0.98-0.99 and different speakers ~0.94-0.96. Everything is high, so the clustering is *relative*: choose the cut from your own data and verify by ear.
@@ -92,7 +104,7 @@ python -m voiceclone.lora synth --adapter outputs/spk_b/spk_b-video/lora_ep3.saf
 ## Layout
 
 ```
-src/voiceclone/   whatsapp, decrypt, audio, segmentation, speakers, manifest, tts, clips, prepare, lora
+src/voiceclone/   whatsapp, decrypt, audio, segmentation, speakers, manifest, tts, clips, prepare, lora, hub
 tests/            pytest, synthetic fixtures only
 notebooks/        01_zero_shot_clone, 02_finetune, 03_local_lora_mps (no outputs committed)
 ```
