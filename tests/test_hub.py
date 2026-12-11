@@ -93,8 +93,15 @@ def test_sections_present_and_speaker_code_only():
 
 def test_losses_table_rows():
     card = render_model_card(make_meta())
-    assert "| 1 | 3.084 |" in card
-    assert "| 4 | 1.970 |" in card
+    # Rows are named after the saved checkpoint files (0-based), so the table matches lora_epN.
+    assert "| `lora_ep0` | 3.084 |" in card
+    assert "| `lora_ep3` | 1.970 |" in card
+
+
+def test_recommended_checkpoint_text_does_not_assume_later_epochs_exist():
+    card = render_model_card(make_meta())
+    assert "Later epochs" not in card
+    assert "Use `lora_ep3.safetensors`" in card
 
 
 def test_similarity_table_and_baseline_and_explanation():

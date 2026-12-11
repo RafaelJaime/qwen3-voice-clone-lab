@@ -118,11 +118,11 @@ def _procedure(meta: dict[str, Any]) -> str:
         ]
     )
     fixes = "\n".join(f"{i}. {line}" for i, line in enumerate(UPSTREAM_FIXES, 1))
-    rows = "\n".join(f"| {i} | {loss:.3f} |" for i, loss in enumerate(meta["losses"], 1))
+    rows = "\n".join(f"| `lora_ep{i}` | {loss:.3f} |" for i, loss in enumerate(meta["losses"]))
     return (
         f"## Training procedure\n\n{items}\n\n"
         "Training uses the upstream loss fixes from QwenLM/Qwen3-TTS#399:\n\n"
-        f"{fixes}\n\n### Loss per epoch\n\n| Epoch | Average loss |\n| --- | --- |\n{rows}"
+        f"{fixes}\n\n### Loss per epoch\n\n| Checkpoint | Average loss |\n| --- | --- |\n{rows}"
     )
 
 
@@ -156,7 +156,7 @@ def _checkpoint(meta: dict[str, Any]) -> str:
         return ""
     return (
         "## Recommended checkpoint\n\n"
-        f"Use `lora_ep{ep}.safetensors` (epoch {ep}). Later epochs lower the loss but can add hallucinated tails."
+        f"Use `lora_ep{ep}.safetensors`, chosen by listening and the Whisper text check; lower loss alone does not guarantee better audio."
     )
 
 

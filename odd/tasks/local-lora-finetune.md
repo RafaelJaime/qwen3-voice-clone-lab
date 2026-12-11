@@ -42,8 +42,8 @@ speaker: voice notes only, video audio only, and a hybrid of both.
 - [x] T4 Notebook 03 + README section. Route: delegated writer.
 - [x] T5 Run experiment B-video (video-only) from the repo code; record losses, samples, similarity. Route: inline (runs only).
 - [ ] T6 Run experiment B-hybrid (notes + video); record and compare with B-notes and B-video. Scheduled by the user for 2026-12-12 00:00 (detached waiter, `caffeinate -i`).
-- [ ] T7 Hugging Face publishing: `voiceclone.hub` (model card renderer from a metadata JSON + private upload of adapter/args/card), `lora push` CLI, notebook cells for upload, tests. Route: delegated writer (2+ non-trivial files).
-- [ ] T8 Publish the repository on GitHub, account RafaelJaime, **private** for now (user: "Sí, en privado"); no data or models (gitignore + history scan clean).
+- [x] T7 Hugging Face publishing: `voiceclone.hub` (model card renderer from a metadata JSON + private upload of adapter/args/card), `lora push` CLI, notebook cells for upload, tests. Route: delegated writer (2+ non-trivial files).
+- [x] T8 Publish the repository on GitHub, account RafaelJaime, **private** for now (user: "Sí, en privado"); no data or models (gitignore + history scan clean).
 - [ ] T9 Upload the three adapters (notes, video, hybrid) to private HF repos with full cards; pick which experiment to improve from the comparison.
 
 ## Acceptance criteria
@@ -69,5 +69,8 @@ speaker: voice notes only, video audio only, and a hybrid of both.
   - Speaker similarity (Qwen x-vector cosine vs centroids; real held-out clips: notes 0.989/0.943, video 0.953/0.990 [notes-centroid/video-centroid]): video ep3 samples 0.969-0.971 / 0.972-0.977; notes-prototype ep3 samples 0.985-0.991 / 0.941-0.956; zero-shot 0.982-0.984 / 0.948-0.955.
 - Hybrid data: `hybrid_raw.jsonl` 514 clips / 91.8 min, `hybrid_codes.jsonl` encoded (514 rows).
 
+- T7 413419f + 5b9438f (writer; RED: ModuleNotFoundError voiceclone.hub; GREEN 114) + card fix (loss rows named after `lora_epN` files, no "later epochs" claim; RED 2 failures, GREEN 115).
+- T8: private repo https://github.com/RafaelJaime/qwen3-voice-clone-lab, main + feat/local-lora-mps pushed.
+
 ## Next step
-- T7 HF publishing tooling, T8 GitHub private repo; T6 runs at 00:00, then T9.
+- T9: push notes + video adapters now; hybrid after the 00:00 run.
