@@ -72,5 +72,7 @@ speaker: voice notes only, video audio only, and a hybrid of both.
 - T7 413419f + 5b9438f (writer; RED: ModuleNotFoundError voiceclone.hub; GREEN 114) + card fix (loss rows named after `lora_epN` files, no "later epochs" claim; RED 2 failures, GREEN 115).
 - T8: private repo https://github.com/RafaelJaime/qwen3-voice-clone-lab, main + feat/local-lora-mps pushed.
 
+- T9 partial (2026-12-11): private HF repos RafaelJaime/qwen3-tts-lora-spk-b-notes (prototype notes adapter lora_ep3, copied to outputs/spk_b/spk_b-notes-proto) and RafaelJaime/qwen3-tts-lora-spk-b-video (lora_ep3 + args.json), cards from outputs/spk_b/meta_{notes,video}.json; verified private=True via model_info. Hybrid sample synthesis chained after HYBRID_DONE (outputs/spk_b/synth_hybrid.log).
+
 ## Next step
-- T9: push notes + video adapters now; hybrid after the 00:00 run.
+- After the 00:00 run: Whisper + similarity on hybrid samples, meta_hybrid.json, push RafaelJaime/qwen3-tts-lora-spk-b-hybrid, then compare all three and decide which to improve.
