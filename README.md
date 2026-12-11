@@ -72,15 +72,27 @@ python -m voiceclone.lora synth --adapter outputs/spk_b/spk_b-video/lora_ep3.saf
 
 ## Publishing to Hugging Face
 
-Adapters can be published as **private** model repos with a full model card (`voiceclone.hub`). Log in with `huggingface-cli login` (never commit tokens) and install `pip install -e '.[lora]'`. Copy `examples/model_meta.example.json`, fill it in, then:
+Publish **one repo per speaker** that holds every variant in a subfolder, with a root index card that compares them. Log in with `huggingface-cli login` (never commit tokens) and install `pip install -e '.[lora]'`. Copy `examples/model_meta.example.json` (its optional `subfolder` key makes the card's usage snippet point at `<subfolder>/lora_epN.safetensors`), fill it in, then push each variant and finally the index:
 
-```bash
-python -m voiceclone.lora push --repo-id your-user/spk-b-hybrid \
-    --adapter outputs/spk_b/spk_b-hybrid/lora_ep3.safetensors --meta meta.json \
-    --extra outputs/spk_b/spk_b-hybrid/args.json
+```text
+your-user/qwen3-tts-lora-spk-b
+├── README.md      # index: variants table, baseline, how to use
+├── notes/         # lora_epN.safetensors, args.json, README.md (variant card)
+├── video/
+└── hybrid/
 ```
 
-The repo is private unless you pass `--public`. Only the adapter, extra files you name, and the generated `README.md` are uploaded; paths under a `data` directory are refused. The card identifies the speaker by code only.
+```bash
+python -m voiceclone.lora push --repo-id your-user/qwen3-tts-lora-spk-b --subfolder hybrid \
+    --adapter outputs/spk_b/spk_b-hybrid/lora_ep3.safetensors --meta meta_hybrid.json \
+    --extra outputs/spk_b/spk_b-hybrid/args.json
+# repeat with --subfolder notes / video, then publish the root index card:
+python -m voiceclone.lora index --repo-id your-user/qwen3-tts-lora-spk-b --speaker spk_b \
+    --meta notes=meta_notes.json --meta video=meta_video.json --meta hybrid=meta_hybrid.json \
+    --code-url https://github.com/your-account/qwen3-voice-clone-lab
+```
+
+The repo is private unless you pass `--public`. A subfolder is a single segment of `a-z`, `0-9`, `_`, `-`. Only the adapter, extra files you name, and the generated `README.md` files are uploaded; paths under a `data` directory are refused. Cards identify the speaker by code only. Without `--subfolder`, `push` still uploads to the repo root (one repo per variant).
 
 ## Results and lessons
 

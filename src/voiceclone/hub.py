@@ -16,6 +16,8 @@ SKIP_DIR = "data"
 REQUIRED_KEYS = ("name", "speaker", "dataset", "training", "losses")
 TRANSCRIBER = "whisper.cpp large-v3-turbo"
 
+_SUBFOLDER_RE = re.compile(r"[a-z0-9_-]+")
+
 _LOSS_RE = re.compile(r"saved epoch \d+ avg loss ([0-9]*\.?[0-9]+)")
 
 UPSTREAM_FIXES = (
@@ -40,6 +42,21 @@ def _require(meta: dict[str, Any]) -> None:
     for key in REQUIRED_KEYS:
         if key not in meta or meta[key] in (None, "", [], {}):
             raise ValueError(f"model metadata is missing required key: {key}")
+
+
+def check_subfolder(subfolder: str) -> str:
+    """Return ``subfolder`` if it is a single path segment of ``[a-z0-9_-]``, else raise ValueError."""
+    if not isinstance(subfolder, str) or not _SUBFOLDER_RE.fullmatch(subfolder):
+        raise ValueError(f"invalid subfolder {subfolder!r}: use a single path segment of [a-z0-9_-]")
+    return subfolder
+
+
+def _ckpt_path(meta: dict[str, Any]) -> str:
+    """Repo-relative adapter path for the recommended checkpoint (placeholder if none recommended)."""
+    ep = meta.get("recommended_epoch")
+    fname = f"lora_ep{ep}.safetensors" if ep is not None else "<adapter>.safetensors"
+    sub = meta.get("subfolder")
+    return f"{check_subfolder(sub)}/{fname}" if sub is not None else fname
 
 
 def _fmt(value: Any, spec: str = "") -> str:
@@ -162,8 +179,7 @@ def _checkpoint(meta: dict[str, Any]) -> str:
 
 def _usage(meta: dict[str, Any]) -> str:
     rank = meta["training"].get("rank", 16)
-    ep = meta.get("recommended_epoch")
-    fname = f"lora_ep{ep}.safetensors" if ep is not None else "<adapter>.safetensors"
+    fname = _ckpt_path(meta)
     return (
         "## How to use\n\n"
         "Load the base model, inject this adapter with the `voiceclone.lora` helpers, and generate with the same "
@@ -214,6 +230,96 @@ def render_model_card(meta: dict[str, Any]) -> str:
     return _front_matter() + "\n" + "\n\n".join(s for s in sections if s) + "\n"
 
 
+def _best_similarity(meta: dict[str, Any]) -> tuple[float | None, float | None]:
+    rows = (meta.get("evaluation") or {}).get("similarity") or []
+    notes = [r["vs_notes"] for r in rows if "vs_notes" in r]
+    video = [r["vs_video"] for r in rows if "vs_video" in r]
+    return (max(notes) if notes else None, max(video) if video else None)
+
+
+def _cell(value: Any, spec: str = "") -> str:
+    return "-" if value is None else _fmt(value, spec)
+
+
+def _variant_row(meta: dict[str, Any]) -> str:
+    sub = check_subfolder(meta["subfolder"])
+    ds, tr = meta.get("dataset", {}), meta.get("training", {})
+    losses = meta.get("losses") or []
+    best_notes, best_video = _best_similarity(meta)
+    ckpt = f"`{_ckpt_path(meta)}`" if meta.get("recommended_epoch") is not None else None
+    cells = [
+        f"[`{sub}`]({sub}/README.md)",
+        _cell(ds.get("source_type")),
+        _cell(ds.get("clips")),
+        _cell(ds.get("minutes"), ".1f"),
+        _cell(tr.get("epochs")),
+        _cell(ckpt),
+        _cell(losses[-1] if losses else None, ".3f"),
+        _cell(best_notes, ".3f"),
+        _cell(best_video, ".3f"),
+    ]
+    return "| " + " | ".join(cells) + " |"
+
+
+def _index_variants(variants: list[dict[str, Any]]) -> str:
+    header = (
+        "| Variant | Source | Clips | Minutes | Epochs | Recommended checkpoint | Final loss "
+        "| Best sim. vs notes | Best sim. vs video |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+    )
+    body = "\n".join(_variant_row(v) for v in variants)
+    out = f"## Variants\n\nEach variant lives in its own subfolder with its own model card.\n\n{header}\n{body}"
+    base = next((v["evaluation"]["baseline"] for v in variants if (v.get("evaluation") or {}).get("baseline")), None)
+    if base:
+        out += (
+            f"\n\nReal held-out clips (baseline): {base['vs_notes']:.3f} vs notes, {base['vs_video']:.3f} vs video. "
+            "Similarity values are Qwen x-vector cosine similarities (timbre only) and are high by construction; "
+            "read them relative to the baseline."
+        )
+    return out
+
+
+def _index_usage(variants: list[dict[str, Any]]) -> str:
+    first = variants[0]
+    rank = (first.get("training") or {}).get("rank", 16)
+    path = _ckpt_path(first)
+    return (
+        "## How to use\n\n"
+        "Download one variant's checkpoint from this repository, then synthesize with the code repository:\n\n"
+        "```python\n"
+        "from huggingface_hub import hf_hub_download\n\n"
+        f'adapter = hf_hub_download(repo_id="<this-repo-id>", filename="{path}")\n'
+        "```\n\n"
+        "```bash\n"
+        "python -m voiceclone.lora synth --adapter \"$ADAPTER\" --ref ref.wav --text-file text.txt \\\n"
+        f"    --out-dir out --tag {first['name']} --rank {rank} --n 3\n"
+        "```\n\n"
+        "Each variant's card documents its data, training, evaluation, and the exact inference layout."
+    )
+
+
+def render_index_card(speaker: str, variants: list[dict[str, Any]], code_url: str | None = None) -> str:
+    """Render the root README.md of a per-speaker repo whose variants live in subfolders."""
+    if not variants:
+        raise ValueError("render_index_card needs at least one entry in variants")
+    for v in variants:
+        if "subfolder" not in v:
+            raise ValueError("every variant needs a 'subfolder' key")
+        check_subfolder(v["subfolder"])
+    meta = {"name": f"Qwen3-TTS LoRA adapters for speaker {speaker}", "speaker": speaker}
+    summary = (
+        f"# {meta['name']}\n\n## Summary\n\n"
+        f"LoRA adapters for [{BASE_MODEL}](https://huggingface.co/{BASE_MODEL}) that adapt the talker to the voice "
+        f"of speaker `{speaker}`. Each variant (trained on a different data source) lives in its own subfolder "
+        "with the LoRA tensors only (no base weights and no audio) and its own model card."
+    )
+    sections = [summary, _consent(meta), _index_variants(variants), _index_usage(variants), _limitations({})]
+    out = _front_matter() + "\n" + "\n\n".join(sections)
+    if code_url:
+        out += f"\n\n## Code\n\nTraining and synthesis code: {code_url}"
+    return out + "\n"
+
+
 def _check_path(path: str) -> Path:
     p = Path(path)
     if SKIP_DIR in p.resolve().parts or SKIP_DIR in p.parts:
@@ -229,8 +335,14 @@ def push_adapter(
     private: bool = True,
     token: str | None = None,
     api: Any = None,
+    subfolder: str | None = None,
 ) -> str:
-    """Create (or reuse) a model repo and upload adapter, README.md and extra files. Returns the repo URL."""
+    """Create (or reuse) a model repo and upload adapter, README.md and extra files. Returns the repo URL.
+
+    With ``subfolder`` every file (and the card as ``<subfolder>/README.md``) goes under that folder, so one
+    repo can hold several variants of the same speaker.
+    """
+    prefix = f"{check_subfolder(subfolder)}/" if subfolder is not None else ""
     files = [_check_path(adapter_path)] + [_check_path(f) for f in extra_files]
     if api is None:
         from huggingface_hub import HfApi  # lazy: optional dependency
@@ -239,6 +351,25 @@ def push_adapter(
     api.create_repo(repo_id, private=private, exist_ok=True, repo_type="model")
     common = {"repo_id": repo_id, "repo_type": "model"}
     for f in files:
-        api.upload_file(path_or_fileobj=str(f), path_in_repo=f.name, **common)
-    api.upload_file(path_or_fileobj=card_text.encode("utf-8"), path_in_repo="README.md", **common)
+        api.upload_file(path_or_fileobj=str(f), path_in_repo=prefix + f.name, **common)
+    api.upload_file(path_or_fileobj=card_text.encode("utf-8"), path_in_repo=prefix + "README.md", **common)
+    return f"https://huggingface.co/{repo_id}"
+
+
+def upload_index_card(
+    repo_id: str,
+    card_text: str,
+    private: bool = True,
+    token: str | None = None,
+    api: Any = None,
+) -> str:
+    """Create (or reuse) a model repo and upload ``card_text`` as its root README.md. Returns the repo URL."""
+    if api is None:
+        from huggingface_hub import HfApi  # lazy: optional dependency
+
+        api = HfApi(token=token)
+    api.create_repo(repo_id, private=private, exist_ok=True, repo_type="model")
+    api.upload_file(
+        path_or_fileobj=card_text.encode("utf-8"), path_in_repo="README.md", repo_id=repo_id, repo_type="model"
+    )
     return f"https://huggingface.co/{repo_id}"

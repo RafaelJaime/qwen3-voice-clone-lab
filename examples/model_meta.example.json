@@ -1,6 +1,7 @@
 {
   "name": "spk_b-hybrid",
   "speaker": "spk_b",
+  "subfolder": "hybrid",
   "code_url": "https://github.com/your-account/qwen3-voice-clone-lab",
   "dataset": {
     "source_type": "hybrid (voice notes + course video audio)",
