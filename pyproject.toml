@@ -28,6 +28,7 @@ lora = [
     "torch",
     "peft",
     "safetensors",
+    "huggingface_hub",
     "librosa",
     "soundfile",
 ]

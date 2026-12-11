@@ -243,6 +243,20 @@ def synth(args: argparse.Namespace) -> None:
         print(f"wrote {path}", flush=True)
 
 
+def push(args: argparse.Namespace) -> None:
+    from voiceclone.hub import push_adapter, render_model_card
+
+    meta = json.loads(Path(args.meta).read_text(encoding="utf-8"))
+    url = push_adapter(
+        args.repo_id,
+        args.adapter,
+        render_model_card(meta),
+        extra_files=args.extra,
+        private=not args.public,
+    )
+    print(f"published {url} ({'public' if args.public else 'private'})", flush=True)
+
+
 # --- CLI --------------------------------------------------------------------------------
 
 
@@ -273,6 +287,14 @@ def build_parser() -> argparse.ArgumentParser:
     y.add_argument("--opus", action="store_true", help="also export Opus/Ogg for WhatsApp")
     y.add_argument("--device", default="mps")
     y.set_defaults(fn=synth)
+
+    u = sub.add_parser("push", help="publish an adapter + model card to a Hugging Face model repo (private by default)")
+    u.add_argument("--repo-id", required=True, help="e.g. your-user/spk-b-hybrid")
+    u.add_argument("--adapter", required=True, help="lora_ep{N}.safetensors")
+    u.add_argument("--meta", required=True, help="model metadata JSON (see examples/model_meta.example.json)")
+    u.add_argument("--extra", action="append", default=[], help="extra file to upload (repeatable), e.g. args.json")
+    u.add_argument("--public", action="store_true", help="make the repo public (default: private)")
+    u.set_defaults(fn=push)
     return p
 
 

@@ -1,0 +1,38 @@
+{
+  "name": "spk_b-hybrid",
+  "speaker": "spk_b",
+  "code_url": "https://github.com/your-account/qwen3-voice-clone-lab",
+  "dataset": {
+    "source_type": "hybrid (voice notes + course video audio)",
+    "clips": 514,
+    "minutes": 91.8,
+    "clip_seconds_min": 3.0,
+    "clip_seconds_max": 15.0,
+    "transcription": "whisper.cpp large-v3-turbo"
+  },
+  "training": {
+    "rank": 16,
+    "alpha": 32,
+    "dropout": 0.05,
+    "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+    "trainable_params": 0,
+    "epochs": 4,
+    "lr": 0.0002,
+    "accum": 4,
+    "batch_size": 1,
+    "optimizer": "AdamW (weight decay 0.01, grad clip 1.0)",
+    "precision": "bf16 base, fp32 LoRA parameters",
+    "device": "Apple MPS",
+    "wall_time_s": 0
+  },
+  "losses": [3.0, 2.7, 2.4, 2.0],
+  "evaluation": {
+    "whisper_notes": "Describe the Whisper round-trip check on generated samples here.",
+    "similarity": [
+      {"label": "epoch 3, samples 1-3", "vs_notes": 0.0, "vs_video": 0.0}
+    ],
+    "baseline": {"vs_notes": 0.0, "vs_video": 0.0}
+  },
+  "recommended_epoch": 3,
+  "limitations": ["Optional extra limitation specific to this adapter."]
+}
