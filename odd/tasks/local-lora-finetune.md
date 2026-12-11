@@ -74,5 +74,7 @@ speaker: voice notes only, video audio only, and a hybrid of both.
 
 - T9 partial (2026-12-11): private HF repos RafaelJaime/qwen3-tts-lora-spk-b-notes (prototype notes adapter lora_ep3, copied to outputs/spk_b/spk_b-notes-proto) and RafaelJaime/qwen3-tts-lora-spk-b-video (lora_ep3 + args.json), cards from outputs/spk_b/meta_{notes,video}.json; verified private=True via model_info. Hybrid sample synthesis chained after HYBRID_DONE (outputs/spk_b/synth_hybrid.log).
 
+- User asked to keep variants together: bb4579e (writer; RED ImportError render_index_card; GREEN 139) adds `push --subfolder` and `index`. Published private RafaelJaime/qwen3-tts-lora-spk-b with notes/ and video/ subfolders + root index card (verified private=True and file list). The two per-variant repos (-notes, -video) still exist pending user decision.
+
 ## Next step
-- After the 00:00 run: Whisper + similarity on hybrid samples, meta_hybrid.json, push RafaelJaime/qwen3-tts-lora-spk-b-hybrid, then compare all three and decide which to improve.
+- After the 00:00 run: Whisper + similarity on hybrid samples, meta_hybrid.json (subfolder hybrid), push to RafaelJaime/qwen3-tts-lora-spk-b --subfolder hybrid, re-run index, then compare all three and decide which to improve.
