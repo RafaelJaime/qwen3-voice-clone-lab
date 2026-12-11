@@ -96,3 +96,57 @@ def test_train_parser_overrides():
          "--rank", "32", "--accum", "2", "--max-steps", "1"]
     )
     assert (a.epochs, a.lr, a.rank, a.accum, a.max_steps) == (6, 1e-4, 32, 2, 1)
+
+
+from types import SimpleNamespace
+
+from voiceclone.lora import (
+    GENERATION_KWARGS,
+    check_adapter_load,
+    output_name,
+    seed_for,
+)
+
+
+def test_generation_settings_mirror_training_layout():
+    assert GENERATION_KWARGS == {
+        "language": "Auto",
+        "non_streaming_mode": True,
+        "max_new_tokens": 400,
+    }
+
+
+def test_seeds_and_names_are_deterministic():
+    assert [seed_for(i) for i in range(3)] == [100, 101, 102]
+    assert output_name("spk_b-video", 0) == "spk_b-video_1.wav"
+    assert output_name("x", 2) == "x_3.wav"
+
+
+def test_adapter_load_rejects_unexpected_keys():
+    check_adapter_load(SimpleNamespace(unexpected_keys=[], missing_keys=["base.weight"]))
+    with pytest.raises(ValueError, match="foo"):
+        check_adapter_load(SimpleNamespace(unexpected_keys=["foo"], missing_keys=[]))
+
+
+def test_synth_parser_defaults_and_flags():
+    a = build_parser().parse_args(
+        ["synth", "--adapter", "lora_ep2.safetensors", "--ref", "ref.wav",
+         "--text-file", "t.txt", "--out-dir", "out"]
+    )
+    assert (a.n, a.max_new_tokens, a.post, a.opus, a.tag) == (3, 400, False, False, "sample")
+    b = build_parser().parse_args(
+        ["synth", "--adapter", "a", "--ref", "r", "--text-file", "t", "--out-dir", "o",
+         "--n", "5", "--tag", "spk_b-hybrid", "--post", "--opus", "--max-new-tokens", "300"]
+    )
+    assert (b.n, b.tag, b.post, b.opus, b.max_new_tokens) == (5, "spk_b-hybrid", True, True, 300)
+
+
+def test_post_commands_for_one_sample_chain_postprocess_and_opus():
+    from voiceclone.lora import post_commands
+
+    assert post_commands("o/x_1.wav", post=False, opus=False) == []
+    cmds = post_commands("o/x_1.wav", post=True, opus=True)
+    assert [c[-1] for c in cmds] == ["o/x_1.post.wav", "o/x_1.post.ogg"]
+    assert cmds[1][cmds[1].index("-i") + 1] == "o/x_1.post.wav"
+    only_opus = post_commands("o/x_1.wav", post=False, opus=True)
+    assert [c[-1] for c in only_opus] == ["o/x_1.ogg"]

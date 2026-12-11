@@ -1,6 +1,6 @@
 """LoRA fine-tuning of Qwen3-TTS-12Hz-1.7B-Base on Apple Silicon (MPS) and synthesis.
 
-CLI: ``python -m voiceclone.lora train ...``.
+CLI: ``python -m voiceclone.lora {train,synth} ...``.
 
 The official ``sft_12hz.py`` needs CUDA/flash-attn and has three loss bugs (open upstream
 PR QwenLM/Qwen3-TTS#399); ``train`` applies those fixes:
@@ -25,6 +25,10 @@ from pathlib import Path
 MODEL_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 TARGET_MODULES = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 SUB_TALKER_WEIGHT = 0.3
+# Inference must mirror the training layout (x-vector speaker slot, no ICL, no streaming);
+# a Spanish language tag or streaming mode produced garbage with the LoRA adapters.
+GENERATION_KWARGS = {"language": "Auto", "non_streaming_mode": True, "max_new_tokens": 400}
+SEED_BASE = 100
 GRAD_CLIP = 1.0
 WEIGHT_DECAY = 0.01
 
@@ -71,6 +75,36 @@ def adapter_filename(epoch: int) -> str:
 def is_step_boundary(i: int, n: int, accum: int) -> bool:
     """True when micro-batch ``i`` (0-based) of ``n`` completes an optimizer step."""
     return (i + 1) % accum == 0 or i + 1 == n
+
+
+def seed_for(i: int) -> int:
+    return SEED_BASE + i
+
+
+def output_name(tag: str, i: int) -> str:
+    return f"{tag}_{i + 1}.wav"
+
+
+def check_adapter_load(result) -> None:
+    """Fail loudly if the adapter has keys the injected LoRA model does not know."""
+    if result.unexpected_keys:
+        raise ValueError(f"adapter has unexpected keys: {list(result.unexpected_keys)[:5]}")
+
+
+def post_commands(wav: str, post: bool, opus: bool) -> list[list[str]]:
+    """ffmpeg commands applied to one generated WAV: optional clean-up, then optional Opus export."""
+    from .audio import postprocess_cmd, whatsapp_export_cmd
+
+    cmds: list[list[str]] = []
+    src = wav
+    if post:
+        dst = str(Path(wav).with_suffix(".post.wav"))
+        cmds.append(postprocess_cmd(src, dst))
+        src = dst
+    if opus:
+        stem = src[: -len(".wav")] if src.endswith(".wav") else src
+        cmds.append(whatsapp_export_cmd(src, f"{stem}.ogg"))
+    return cmds
 
 
 # --- model-dependent code (thin) ----------------------------------------------------------
@@ -173,6 +207,42 @@ def train(args: argparse.Namespace) -> None:
     (out_dir / "args.json").write_text(json.dumps(vars(args), default=str), encoding="utf-8")
 
 
+def load_adapter(model, adapter_path: str, rank: int = 16):
+    """Inject the same LoRA config as training and load the adapter (bf16, strict on unknown keys)."""
+    import torch
+    from peft import LoraConfig, inject_adapter_in_model
+    from safetensors.torch import load_file
+
+    inject_adapter_in_model(LoraConfig(**lora_config_kwargs(rank, dropout=0.0)), model.talker)
+    state = {k: v.to(torch.bfloat16) for k, v in load_file(adapter_path).items()}
+    check_adapter_load(model.talker.load_state_dict(state, strict=False))
+
+
+def synth(args: argparse.Namespace) -> None:
+    import subprocess
+
+    import soundfile as sf
+    import torch
+    from qwen_tts import Qwen3TTSModel
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    text = Path(args.text_file).read_text(encoding="utf-8").strip()
+    tts = Qwen3TTSModel.from_pretrained(MODEL_ID, device_map=args.device, dtype=torch.bfloat16)
+    load_adapter(tts.model, args.adapter, args.rank)
+    tts.model.eval()
+    prompt = tts.create_voice_clone_prompt(ref_audio=args.ref, x_vector_only_mode=True)
+    kwargs = {**GENERATION_KWARGS, "max_new_tokens": args.max_new_tokens}
+    for i in range(args.n):
+        torch.manual_seed(seed_for(i))
+        wavs, sr = tts.generate_voice_clone(text=text, voice_clone_prompt=prompt, **kwargs)
+        path = str(out_dir / output_name(args.tag, i))
+        sf.write(path, wavs[0], sr)
+        for cmd in post_commands(path, args.post, args.opus):
+            subprocess.run(cmd, check=True)
+        print(f"wrote {path}", flush=True)
+
+
 # --- CLI --------------------------------------------------------------------------------
 
 
@@ -189,6 +259,20 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--max-steps", type=int, default=0, help="stop after N optimizer steps (0 = off)")
     t.add_argument("--device", default="mps")
     t.set_defaults(fn=train)
+
+    y = sub.add_parser("synth", help="generate speech with a trained adapter")
+    y.add_argument("--adapter", required=True, help="lora_ep{N}.safetensors")
+    y.add_argument("--ref", required=True, help="reference wav (same speaker as training)")
+    y.add_argument("--text-file", required=True)
+    y.add_argument("--out-dir", required=True)
+    y.add_argument("--n", type=int, default=3, help="samples (seeds 100, 101, ...)")
+    y.add_argument("--tag", default="sample", help="output prefix, e.g. spk_b-video")
+    y.add_argument("--rank", type=int, default=16, help="must match the training rank")
+    y.add_argument("--max-new-tokens", type=int, default=GENERATION_KWARGS["max_new_tokens"])
+    y.add_argument("--post", action="store_true", help="also write <name>.post.wav (ffmpeg chain)")
+    y.add_argument("--opus", action="store_true", help="also export Opus/Ogg for WhatsApp")
+    y.add_argument("--device", default="mps")
+    y.set_defaults(fn=synth)
     return p
 
 

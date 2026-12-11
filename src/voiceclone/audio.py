@@ -24,6 +24,22 @@ def whatsapp_export_cmd(src: str, dst: str) -> list[str]:
     ]
 
 
+POSTPROCESS_FILTER = (
+    "highpass=f=75,afftdn=nf=-28:tn=1,equalizer=f=300:t=q:w=1:g=-2,"
+    "equalizer=f=3500:t=q:w=1.2:g=2,deesser=i=0.4,"
+    "acompressor=threshold=-20dB:ratio=3:attack=10:release=120:makeup=2,"
+    "loudnorm=I=-16:TP=-1.5:LRA=7"
+)
+
+
+def postprocess_cmd(src: str, dst: str) -> list[str]:
+    """Light voice clean-up: rumble cut, gentle denoise, de-mud, presence, de-ess, compress, -16 LUFS."""
+    return [
+        "ffmpeg", "-loglevel", "error", "-y", "-i", src,
+        "-af", POSTPROCESS_FILTER, "-ar", "48000", dst,
+    ]
+
+
 def transcribe_cmd(wav_16k: str, model_path: str, language: str = "es") -> list[str]:
     """whisper.cpp CLI call printing plain text without timestamps."""
     return ["whisper-cli", "-m", model_path, "-l", language, "-nt", "-np", "-f", wav_16k]
