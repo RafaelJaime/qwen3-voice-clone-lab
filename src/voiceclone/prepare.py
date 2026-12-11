@@ -12,7 +12,8 @@ from .clips import build_rows
 from .manifest import combine_manifests, dataset_advice, read_manifest, total_duration, write_rows
 
 TOKENIZER_ID = "Qwen/Qwen3-TTS-Tokenizer-12Hz"
-BATCH_SIZE = 32
+# Small batches: 32 clips of up to 16 s exhausted 24 GB unified memory on MPS (swap thrash).
+BATCH_SIZE = 4
 
 
 def batched(items: Iterable, n: int) -> Iterator[list]:
@@ -27,7 +28,11 @@ def batched(items: Iterable, n: int) -> Iterator[list]:
 
 
 def encode_codes(
-    input_jsonl: str, output_jsonl: str, device: str = "mps", tokenizer_id: str = TOKENIZER_ID
+    input_jsonl: str,
+    output_jsonl: str,
+    device: str = "mps",
+    tokenizer_id: str = TOKENIZER_ID,
+    batch_size: int = BATCH_SIZE,
 ) -> int:
     """Add ``audio_codes`` to every row (same as upstream ``prepare_data.py``). Needs the model."""
     from qwen_tts import Qwen3TTSTokenizer
@@ -35,10 +40,12 @@ def encode_codes(
     tokenizer = Qwen3TTSTokenizer.from_pretrained(tokenizer_id, device_map=device)
     rows = read_manifest(input_jsonl)
     out_rows: list[dict] = []
-    for batch in batched(rows, BATCH_SIZE):
+    for batch in batched(rows, batch_size):
         enc = tokenizer.encode([r["audio"] for r in batch])
         for code, row in zip(enc.audio_codes, batch):
             out_rows.append({**row, "audio_codes": code.cpu().tolist()})
+        _release_device_cache(device)
+        print(f"encoded {len(out_rows)}/{len(rows)}", flush=True)
     Path(output_jsonl).write_text(
         "\n".join(json.dumps(r, ensure_ascii=False) for r in out_rows) + "\n", encoding="utf-8"
     )
@@ -77,8 +84,17 @@ def _cmd_stats(a: argparse.Namespace) -> int:
     return 0
 
 
+def _release_device_cache(device: str) -> None:
+    if device.startswith("mps"):
+        import torch
+
+        torch.mps.empty_cache()
+
+
 def _cmd_codes(a: argparse.Namespace) -> int:
-    n = encode_codes(a.input, a.output, device=a.device, tokenizer_id=a.tokenizer)
+    n = encode_codes(
+        a.input, a.output, device=a.device, tokenizer_id=a.tokenizer, batch_size=a.batch_size
+    )
     print(f"encoded {n} clips -> {a.output}")
     return 0
 
@@ -112,6 +128,7 @@ def build_parser() -> argparse.ArgumentParser:
     k.add_argument("--output", required=True)
     k.add_argument("--device", default="mps")
     k.add_argument("--tokenizer", default=TOKENIZER_ID)
+    k.add_argument("--batch-size", type=int, default=BATCH_SIZE)
     k.set_defaults(fn=_cmd_codes)
     return p
 

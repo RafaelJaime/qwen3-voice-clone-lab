@@ -33,3 +33,11 @@ def test_clips_cli_dry_run_prints_plan(tmp_path, capsys):
     assert code == 0
     assert "1 clips" in capsys.readouterr().out
     assert not out.exists()
+
+
+def test_codes_cli_batch_size_defaults_small_and_is_configurable():
+    from voiceclone.prepare import build_parser
+
+    base = ["codes", "--input", "i.jsonl", "--output", "o.jsonl"]
+    assert build_parser().parse_args(base).batch_size == 4
+    assert build_parser().parse_args(base + ["--batch-size", "8"]).batch_size == 8
