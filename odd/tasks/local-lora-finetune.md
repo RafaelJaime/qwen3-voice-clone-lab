@@ -41,7 +41,7 @@ speaker: voice notes only, video audio only, and a hybrid of both.
 - [x] T3 LoRA synthesis CLI (Auto language, non-streaming, x-vector prompt, token cap) + post-processing command builder, tests. Route: delegated writer.
 - [x] T4 Notebook 03 + README section. Route: delegated writer.
 - [x] T5 Run experiment B-video (video-only) from the repo code; record losses, samples, similarity. Route: inline (runs only).
-- [ ] T6 Run experiment B-hybrid (notes + video); record and compare with B-notes and B-video. Scheduled by the user for 2026-12-12 00:00 (detached waiter, `caffeinate -i`).
+- [x] T6 Run experiment B-hybrid (notes + video); record and compare with B-notes and B-video. Scheduled by the user for 2026-12-12 00:00 (detached waiter, `caffeinate -i`).
 - [x] T7 Hugging Face publishing: `voiceclone.hub` (model card renderer from a metadata JSON + private upload of adapter/args/card), `lora push` CLI, notebook cells for upload, tests. Route: delegated writer (2+ non-trivial files).
 - [x] T8 Publish the repository on GitHub, account RafaelJaime, **private** for now (user: "Sí, en privado"); no data or models (gitignore + history scan clean).
 - [ ] T9 Upload the three adapters (notes, video, hybrid) to private HF repos with full cards; pick which experiment to improve from the comparison.
@@ -76,5 +76,7 @@ speaker: voice notes only, video audio only, and a hybrid of both.
 
 - User asked to keep variants together: bb4579e (writer; RED ImportError render_index_card; GREEN 139) adds `push --subfolder` and `index`. Published private RafaelJaime/qwen3-tts-lora-spk-b with notes/ and video/ subfolders + root index card (verified private=True and file list). The two per-variant repos (-notes, -video) still exist pending user decision.
 
+- T6 (2026-12-12 00:00-00:28): spk_b-hybrid 514 clips / 91.8 min, losses 3.163/2.816/2.416/2.030, 1667 s (no memory pressure). Whisper: ep3 samples 1-2 full script (no hallucinated tails), sample 3 stops before last sentence; ep2 stops early. Similarity ep3: 0.965-0.980 vs notes, 0.971-0.977 vs video (best average of all samples, 0.976). Pushed to RafaelJaime/qwen3-tts-lora-spk-b/hybrid + index updated (private verified).
+
 ## Next step
-- After the 00:00 run: Whisper + similarity on hybrid samples, meta_hybrid.json (subfolder hybrid), push to RafaelJaime/qwen3-tts-lora-spk-b --subfolder hybrid, re-run index, then compare all three and decide which to improve.
+- User listens and picks which variant to improve. Previously planned (done): Whisper + similarity on hybrid samples, meta_hybrid.json (subfolder hybrid), push to RafaelJaime/qwen3-tts-lora-spk-b --subfolder hybrid, re-run index, then compare all three and decide which to improve.
