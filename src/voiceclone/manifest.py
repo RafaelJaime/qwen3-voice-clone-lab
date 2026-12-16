@@ -76,3 +76,37 @@ def dataset_advice(total_seconds: float) -> str:
     if total_seconds > RECOMMENDED_MAX_S:
         return f"{minutes:.0f} min of audio: above 60 min is fine, quality of the audio matters more."
     return f"{minutes:.0f} min of audio: inside the recommended 30-60 min range."
+
+
+def write_rows(rows: list[dict], path: str | Path) -> None:
+    """Write arbitrary manifest rows (keeps extra keys such as ``language`` or ``duration``)."""
+    if not rows:
+        raise ValueError("dataset is empty")
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8"
+    )
+
+
+def total_duration(rows: list[dict]) -> float:
+    """Sum of the per-row ``duration`` field (seconds)."""
+    try:
+        return float(sum(r["duration"] for r in rows))
+    except KeyError as exc:
+        raise ValueError("rows without 'duration'; rebuild the manifest with `prepare clips`") from exc
+
+
+def combine_manifests(
+    paths: list[str | Path], out: str | Path, ref_audio: str | None = None
+) -> list[dict]:
+    """Concatenate manifests (hybrid experiment); one ``ref_audio`` for all rows.
+
+    Defaults to the first row's ``ref_audio`` so the speaker slot stays identical.
+    """
+    rows = [r for p in paths for r in read_manifest(p)]
+    if not rows:
+        raise ValueError("nothing to combine")
+    ref = ref_audio or rows[0]["ref_audio"]
+    rows = [{**r, "ref_audio": ref} for r in rows]
+    write_rows(rows, out)
+    return rows

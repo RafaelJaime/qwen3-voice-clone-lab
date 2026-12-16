@@ -59,3 +59,18 @@ def test_concat_with_silence_single_clip_has_no_gap():
 def test_concat_with_silence_requires_clips():
     with pytest.raises(ValueError):
         concat_with_silence([], sample_rate=1000)
+
+
+def test_postprocess_cmd_chain_matches_prototype():
+    from voiceclone.audio import POSTPROCESS_FILTER, postprocess_cmd
+
+    assert postprocess_cmd("in.wav", "out.wav") == [
+        "ffmpeg", "-loglevel", "error", "-y", "-i", "in.wav",
+        "-af", POSTPROCESS_FILTER, "-ar", "48000", "out.wav",
+    ]
+    assert POSTPROCESS_FILTER == (
+        "highpass=f=75,afftdn=nf=-28:tn=1,equalizer=f=300:t=q:w=1:g=-2,"
+        "equalizer=f=3500:t=q:w=1.2:g=2,deesser=i=0.4,"
+        "acompressor=threshold=-20dB:ratio=3:attack=10:release=120:makeup=2,"
+        "loudnorm=I=-16:TP=-1.5:LRA=7"
+    )

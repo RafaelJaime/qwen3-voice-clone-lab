@@ -6,6 +6,7 @@ A documented experiment: clone a consenting speaker's voice from WhatsApp-style 
 | --- | --- | --- |
 | [`notebooks/01_zero_shot_clone.ipynb`](notebooks/01_zero_shot_clone.ipynb) | Extract notes, keep one speaker, build a ~90 s reference, generate, verify, export Opus for WhatsApp | Apple Silicon (MPS) or CUDA |
 | [`notebooks/02_finetune.ipynb`](notebooks/02_finetune.ipynb) | Build a single-speaker dataset, fine-tune `Qwen3-TTS-12Hz-1.7B-Base` with upstream `finetuning/`, compare with zero-shot | Dataset on a laptop, training on a rented CUDA GPU |
+| [`notebooks/03_local_lora_mps.ipynb`](notebooks/03_local_lora_mps.ipynb) | LoRA fine-tune of the 1.7B Base model **on a Mac (MPS)** with the upstream loss fixes (PR #399); compare voice notes vs video audio vs hybrid | Apple Silicon (MPS) |
 
 The notebooks are thin: the logic lives in [`src/voiceclone`](src/voiceclone) and is covered by tests that need no model, network or real chat data.
 
@@ -51,6 +52,48 @@ Run the tests (they need only the `dev` extra):
 6. **Export** with `ffmpeg -c:a libopus -b:a 32k -application voip` (`voiceclone.audio.whatsapp_export_cmd`).
 7. **Fine-tune** (notebook 02): segment into 3-15 s utterances at 24 kHz, transcribe, write `train_raw.jsonl` (`audio`, `text`, `ref_audio`), run upstream `prepare_data.py` then `sft_12hz.py` on a CUDA GPU, generate with `generate_custom_voice`.
 
+## Local LoRA fine-tune (MPS)
+
+Notebook 03 trains a LoRA adapter locally (no CUDA, no flash-attn) and compares training sets. The same steps from the shell (`pip install -e '.[lora]'`, `export PYTORCH_ENABLE_MPS_FALLBACK=1`):
+
+```bash
+# 1. whisper.cpp JSON + 24 kHz wavs -> clips + manifest (same algorithm for notes and long videos)
+python -m voiceclone.prepare clips --whisper-dir data/spk_b/whisper_video --wav-dir data/spk_b/video24 \
+    --out-dir data/spk_b/clips_video --manifest data/spk_b/video_raw.jsonl --ref-audio data/spk_b/ref.wav
+python -m voiceclone.prepare combine data/spk_b/notes_raw.jsonl data/spk_b/video_raw.jsonl --out data/spk_b/hybrid_raw.jsonl
+# 2. codec ids
+python -m voiceclone.prepare codes --input data/spk_b/video_raw.jsonl --output data/spk_b/video_codes.jsonl
+# 3. train (saves lora_ep{N}.safetensors per epoch)
+python -m voiceclone.lora train --manifest data/spk_b/video_codes.jsonl --out outputs/spk_b/spk_b-video --epochs 6
+# 4. synthesize (+ ffmpeg clean-up)
+python -m voiceclone.lora synth --adapter outputs/spk_b/spk_b-video/lora_ep3.safetensors --ref data/spk_b/ref.wav \
+    --text-file data/spk_b/target_text.txt --out-dir outputs/spk_b/samples --tag spk_b-video --n 3 --post
+```
+
+## Publishing to Hugging Face
+
+Publish **one repo per speaker** that holds every variant in a subfolder, with a root index card that compares them. Log in with `huggingface-cli login` (never commit tokens) and install `pip install -e '.[lora]'`. Copy `examples/model_meta.example.json` (its optional `subfolder` key makes the card's usage snippet point at `<subfolder>/lora_epN.safetensors`), fill it in, then push each variant and finally the index:
+
+```text
+your-user/qwen3-tts-lora-spk-b
+├── README.md      # index: variants table, baseline, how to use
+├── notes/         # lora_epN.safetensors, args.json, README.md (variant card)
+├── video/
+└── hybrid/
+```
+
+```bash
+python -m voiceclone.lora push --repo-id your-user/qwen3-tts-lora-spk-b --subfolder hybrid \
+    --adapter outputs/spk_b/spk_b-hybrid/lora_ep3.safetensors --meta meta_hybrid.json \
+    --extra outputs/spk_b/spk_b-hybrid/args.json
+# repeat with --subfolder notes / video, then publish the root index card:
+python -m voiceclone.lora index --repo-id your-user/qwen3-tts-lora-spk-b --speaker spk_b \
+    --meta notes=meta_notes.json --meta video=meta_video.json --meta hybrid=meta_hybrid.json \
+    --code-url https://github.com/your-account/qwen3-voice-clone-lab
+```
+
+The repo is private unless you pass `--public`. A subfolder is a single segment of `a-z`, `0-9`, `_`, `-`. Only the adapter, extra files you name, and the generated `README.md` files are uploaded; paths under a `data` directory are refused. Cards identify the speaker by code only. Without `--subfolder`, `push` still uploads to the repo root (one repo per variant).
+
 ## Results and lessons
 
 - **Speaker filtering is essential.** Same-speaker embedding similarity was ~0.98-0.99 and different speakers ~0.94-0.96. Everything is high, so the clustering is *relative*: choose the cut from your own data and verify by ear.
@@ -73,9 +116,9 @@ Run the tests (they need only the `dev` extra):
 ## Layout
 
 ```
-src/voiceclone/   whatsapp, decrypt, audio, segmentation, speakers, manifest, tts
+src/voiceclone/   whatsapp, decrypt, audio, segmentation, speakers, manifest, tts, clips, prepare, lora, hub
 tests/            pytest, synthetic fixtures only
-notebooks/        01_zero_shot_clone, 02_finetune (no outputs committed)
+notebooks/        01_zero_shot_clone, 02_finetune, 03_local_lora_mps (no outputs committed)
 ```
 
 ## License
