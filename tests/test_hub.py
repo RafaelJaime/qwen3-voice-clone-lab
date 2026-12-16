@@ -484,3 +484,11 @@ def test_index_cli_accepts_speaker_name():
         ["index", "--repo-id", "u/r", "--speaker", "spk_b", "--speaker-name", "Alex", "--meta", "notes=m.json"]
     )
     assert args.speaker_name == "Alex"
+
+
+def test_usage_tag_is_a_single_shell_token_even_with_spaced_names():
+    meta = make_meta()
+    meta["name"] = "Alex - notes"
+    card = render_model_card(meta)
+    assert "--tag Alex - notes" not in card
+    assert "--tag spk_b " in card or "--tag spk_b-" in card

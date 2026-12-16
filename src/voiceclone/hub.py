@@ -79,6 +79,12 @@ def _front_matter() -> str:
     )
 
 
+def _tag(meta: dict[str, Any]) -> str:
+    # Output file prefix for the synth CLI: built from codes, never from display names (must be one shell token).
+    sub = meta.get("subfolder")
+    return f"{meta['speaker']}-{sub}" if sub else str(meta["speaker"])
+
+
 def _voice_of(meta: dict[str, Any]) -> str:
     name = meta.get("speaker_name")
     return name if name else f"speaker `{meta['speaker']}`"
@@ -197,7 +203,7 @@ def _usage(meta: dict[str, Any]) -> str:
         "layout used in training. From the code repository:\n\n"
         "```bash\n"
         f"python -m voiceclone.lora synth --adapter {fname} --ref ref.wav --text-file text.txt \\\n"
-        f"    --out-dir out --tag {meta['name']} --rank {rank} --n 3\n"
+        f"    --out-dir out --tag {_tag(meta)} --rank {rank} --n 3\n"
         "```\n\n"
         "Equivalent Python:\n\n"
         "```python\n"
@@ -303,7 +309,7 @@ def _index_usage(variants: list[dict[str, Any]]) -> str:
         "```\n\n"
         "```bash\n"
         "python -m voiceclone.lora synth --adapter \"$ADAPTER\" --ref ref.wav --text-file text.txt \\\n"
-        f"    --out-dir out --tag {first['name']} --rank {rank} --n 3\n"
+        f"    --out-dir out --tag {_tag(first)} --rank {rank} --n 3\n"
         "```\n\n"
         "Each variant's card documents its data, training, evaluation, and the exact inference layout."
     )
