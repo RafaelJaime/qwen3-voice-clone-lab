@@ -267,7 +267,7 @@ def index(args: argparse.Namespace) -> None:
         meta = json.loads(Path(path).read_text(encoding="utf-8"))
         meta["subfolder"] = sub
         variants.append(meta)
-    card = render_index_card(args.speaker, variants, code_url=args.code_url)
+    card = render_index_card(args.speaker, variants, code_url=args.code_url, speaker_name=args.speaker_name)
     url = upload_index_card(args.repo_id, card, private=not args.public)
     print(f"published index {url} ({'public' if args.public else 'private'})", flush=True)
 
@@ -321,7 +321,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     x = sub.add_parser("index", help="render and upload the root README of a per-speaker repo from variant metas")
     x.add_argument("--repo-id", required=True, help="e.g. your-user/qwen3-tts-lora-spk-b")
-    x.add_argument("--speaker", required=True, help="speaker code (no real names)")
+    x.add_argument("--speaker", required=True, help="speaker code used in the code repository")
+    x.add_argument("--speaker-name", default=None, help="display name for private model cards (optional)")
     x.add_argument("--meta", action="append", required=True, type=_meta_spec, metavar="SUBFOLDER=PATH",
                    help="variant meta JSON, subfolder = key before '=' (repeatable), e.g. notes=meta_notes.json")
     x.add_argument("--code-url", default=None, help="link to the code repository")

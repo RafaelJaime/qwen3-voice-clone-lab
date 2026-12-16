@@ -79,19 +79,30 @@ def _front_matter() -> str:
     )
 
 
+def _voice_of(meta: dict[str, Any]) -> str:
+    name = meta.get("speaker_name")
+    return name if name else f"speaker `{meta['speaker']}`"
+
+
 def _summary(meta: dict[str, Any]) -> str:
     return (
         f"# {meta['name']}\n\n## Summary\n\n"
         f"LoRA adapter for [{BASE_MODEL}](https://huggingface.co/{BASE_MODEL}) that adapts the talker to the voice "
-        f"of speaker `{meta['speaker']}`. It contains only the LoRA tensors (no base weights and no audio) and is "
+        f"of {_voice_of(meta)}. It contains only the LoRA tensors (no base weights and no audio) and is "
         "meant to be injected into the base model at inference time."
     )
 
 
 def _consent(meta: dict[str, Any]) -> str:
+    name = meta.get("speaker_name")
+    who = (
+        f"The speaker is {name} (code `{meta['speaker']}` in the code repository)."
+        if name
+        else f"The speaker is identified only by the code `{meta['speaker']}`."
+    )
     return (
         "## Speaker and consent\n\n"
-        f"The speaker is identified only by the code `{meta['speaker']}`. The speaker gave explicit consent to "
+        f"{who} The speaker gave explicit consent to "
         "train this adapter on their recordings. This repository is private and use is restricted to the "
         "consenting speaker's own projects. Impersonation, fraud, and any use presenting the voice as someone "
         "else's are not allowed."
@@ -298,7 +309,12 @@ def _index_usage(variants: list[dict[str, Any]]) -> str:
     )
 
 
-def render_index_card(speaker: str, variants: list[dict[str, Any]], code_url: str | None = None) -> str:
+def render_index_card(
+    speaker: str,
+    variants: list[dict[str, Any]],
+    code_url: str | None = None,
+    speaker_name: str | None = None,
+) -> str:
     """Render the root README.md of a per-speaker repo whose variants live in subfolders."""
     if not variants:
         raise ValueError("render_index_card needs at least one entry in variants")
@@ -306,11 +322,12 @@ def render_index_card(speaker: str, variants: list[dict[str, Any]], code_url: st
         if "subfolder" not in v:
             raise ValueError("every variant needs a 'subfolder' key")
         check_subfolder(v["subfolder"])
-    meta = {"name": f"Qwen3-TTS LoRA adapters for speaker {speaker}", "speaker": speaker}
+    meta = {"speaker": speaker, "speaker_name": speaker_name}
+    meta["name"] = f"Qwen3-TTS LoRA adapters for {speaker_name or 'speaker ' + speaker}"
     summary = (
         f"# {meta['name']}\n\n## Summary\n\n"
         f"LoRA adapters for [{BASE_MODEL}](https://huggingface.co/{BASE_MODEL}) that adapt the talker to the voice "
-        f"of speaker `{speaker}`. Each variant (trained on a different data source) lives in its own subfolder "
+        f"of {_voice_of(meta)}. Each variant (trained on a different data source) lives in its own subfolder "
         "with the LoRA tensors only (no base weights and no audio) and its own model card."
     )
     sections = [summary, _consent(meta), _index_variants(variants), _index_usage(variants), _limitations({})]

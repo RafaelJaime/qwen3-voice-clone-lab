@@ -455,3 +455,32 @@ def test_cli_index_rejects_meta_without_key():
 
     with pytest.raises(SystemExit):
         main(["index", "--repo-id", "me/x", "--speaker", "s", "--meta", "nokey.json"])
+
+
+def test_card_uses_display_name_when_given_and_keeps_code():
+    meta = make_meta()
+    meta["speaker_name"] = "Alex"
+    card = render_model_card(meta)
+    assert "voice of Alex" in card
+    assert "The speaker is Alex (code `spk_b` in the code repository)" in card
+    assert "identified only by the code" not in card
+
+
+def test_card_without_display_name_keeps_code_only_wording():
+    card = render_model_card(make_meta())
+    assert "identified only by the code `spk_b`" in card
+
+
+def test_index_card_uses_display_name():
+    card = render_index_card("spk_b", make_variants(), speaker_name="Alex")
+    assert "for Alex" in card
+    assert "The speaker is Alex (code `spk_b` in the code repository)" in card
+
+
+def test_index_cli_accepts_speaker_name():
+    from voiceclone.lora import build_parser
+
+    args = build_parser().parse_args(
+        ["index", "--repo-id", "u/r", "--speaker", "spk_b", "--speaker-name", "Alex", "--meta", "notes=m.json"]
+    )
+    assert args.speaker_name == "Alex"
